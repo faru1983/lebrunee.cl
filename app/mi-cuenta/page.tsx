@@ -8,6 +8,7 @@ import {
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
+  hasSupabaseAuthCookie,
   hasValidServiceRoleKey,
 } from "@/lib/supabase/server";
 import type { AppointmentRecord, VerifiedClientProfile } from "@/lib/types";
@@ -21,11 +22,17 @@ export default async function MiCuentaPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const params = await searchParams;
-  const bundle = await getActiveBusinessBundle();
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [bundle, hasAuthCookie] = await Promise.all([
+    getActiveBusinessBundle(),
+    hasSupabaseAuthCookie(),
+  ]);
+
+  let user: { id: string; email?: string } | null = null;
+  if (hasAuthCookie) {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  }
 
   let appointments: AppointmentRecord[] = [];
   let exactAddress: string | null = null;

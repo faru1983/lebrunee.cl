@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { CalendarHeart, UserCheck } from "lucide-react";
 
@@ -11,7 +12,7 @@ export function SiteHeader({ businessName, logoUrl }: SiteHeaderProps) {
     <header className="sticky top-0 z-30 border-b border-[#f1dfe8]/80 bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5">
-          <img
+          <Image
             src={logoUrl || "/images/brand-icon.svg"}
             alt={businessName}
             width={38}

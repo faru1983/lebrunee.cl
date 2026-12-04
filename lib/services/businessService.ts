@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -245,16 +246,18 @@ async function fetchBusinessBundleUncached(slug: string): Promise<BusinessPublic
 const getCachedBusinessBundle = unstable_cache(
   async (slug: string) => fetchBusinessBundleUncached(slug),
   ["business-public-bundle"],
-  { revalidate: 60, tags: ["business-settings"] }
+  { revalidate: 3600, tags: ["business-settings"] }
 );
 
-export async function getActiveBusinessBundle(slug?: string): Promise<BusinessPublicBundle> {
+export const getActiveBusinessBundle = cache(async function getActiveBusinessBundle(
+  slug?: string
+): Promise<BusinessPublicBundle> {
   if (!hasPublicSupabaseEnv()) {
     return buildFallbackBundle();
   }
   const targetSlug = slug || process.env.DEFAULT_BUSINESS_SLUG || "lebrunee";
   return getCachedBusinessBundle(targetSlug);
-}
+});
 
 const getCachedPublicCatalog = unstable_cache(
   async (businessId: string) => {
@@ -306,10 +309,10 @@ const getCachedPublicCatalog = unstable_cache(
     };
   },
   ["public-catalog"],
-  { revalidate: 60, tags: ["catalog"] }
+  { revalidate: 3600, tags: ["catalog"] }
 );
 
-export async function getPublicCatalog(businessId: string) {
+export const getPublicCatalog = cache(async function getPublicCatalog(businessId: string) {
   if (!hasPublicSupabaseEnv() || businessId === DEFAULT_BUSINESS.id) {
     return {
       categories: [] as ServiceCategory[],
@@ -319,46 +322,57 @@ export async function getPublicCatalog(businessId: string) {
     };
   }
   return getCachedPublicCatalog(businessId);
-}
+});
 
-export async function getScheduleConfig(businessId: string, staffId: string) {
-  const db = createPublicAnonClient();
-  if (!db) {
+const getCachedScheduleConfig = unstable_cache(
+  async (businessId: string, staffId: string) => {
+    const db = createPublicAnonClient();
+    if (!db) {
+      return {
+        rules: [] as AvailabilityRule[],
+        fixedSlots: [] as AvailabilityFixedSlot[],
+        exceptions: [] as AvailabilityException[],
+      };
+    }
+    const [rulesRes, fixedRes, exceptionsRes] = await Promise.all([
+      db
+        .from("availability_rules")
+        .select("id, business_id, staff_id, day_of_week, start_time, end_time, is_active")
+        .eq("business_id", businessId)
+        .eq("staff_id", staffId)
+        .eq("is_active", true)
+        .order("day_of_week", { ascending: true })
+        .order("start_time", { ascending: true }),
+      db
+        .from("availability_fixed_slots")
+        .select("id, business_id, staff_id, day_of_week, slot_time, is_active")
+        .eq("business_id", businessId)
+        .eq("staff_id", staffId)
+        .eq("is_active", true)
+        .order("slot_time", { ascending: true }),
+      db
+        .from("availability_exceptions")
+        .select("id, business_id, staff_id, exception_date, exception_type, start_time, end_time, reason")
+        .eq("business_id", businessId)
+        .eq("staff_id", staffId),
+    ]);
+
     return {
-      rules: [] as AvailabilityRule[],
-      fixedSlots: [] as AvailabilityFixedSlot[],
-      exceptions: [] as AvailabilityException[],
+      rules: (rulesRes.data || []) as AvailabilityRule[],
+      fixedSlots: (fixedRes.data || []) as AvailabilityFixedSlot[],
+      exceptions: (exceptionsRes.data || []) as AvailabilityException[],
     };
-  }
-  const [rulesRes, fixedRes, exceptionsRes] = await Promise.all([
-    db
-      .from("availability_rules")
-      .select("id, business_id, staff_id, day_of_week, start_time, end_time, is_active")
-      .eq("business_id", businessId)
-      .eq("staff_id", staffId)
-      .eq("is_active", true)
-      .order("day_of_week", { ascending: true })
-      .order("start_time", { ascending: true }),
-    db
-      .from("availability_fixed_slots")
-      .select("id, business_id, staff_id, day_of_week, slot_time, is_active")
-      .eq("business_id", businessId)
-      .eq("staff_id", staffId)
-      .eq("is_active", true)
-      .order("slot_time", { ascending: true }),
-    db
-      .from("availability_exceptions")
-      .select("id, business_id, staff_id, exception_date, exception_type, start_time, end_time, reason")
-      .eq("business_id", businessId)
-      .eq("staff_id", staffId),
-  ]);
+  },
+  ["schedule-config"],
+  { revalidate: 3600, tags: ["schedule"] }
+);
 
-  return {
-    rules: (rulesRes.data || []) as AvailabilityRule[],
-    fixedSlots: (fixedRes.data || []) as AvailabilityFixedSlot[],
-    exceptions: (exceptionsRes.data || []) as AvailabilityException[],
-  };
-}
+export const getScheduleConfig = cache(async function getScheduleConfig(
+  businessId: string,
+  staffId: string
+) {
+  return getCachedScheduleConfig(businessId, staffId);
+});
 
 export async function getPrivateLocationForServer(
   businessId: string

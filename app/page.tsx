@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/services/businessService";
 import { formatClp } from "@/lib/utils";
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export default async function HomePage() {
   const bundle = await getActiveBusinessBundle();
@@ -83,10 +84,10 @@ export default async function HomePage() {
             <div className="md:col-span-5">
               <div className="relative mx-auto max-w-sm overflow-hidden rounded-[2rem] border border-[#f0dce6] bg-white p-2 shadow-xl md:max-w-none">
                 <div className="aspect-[3/4] overflow-hidden rounded-[1.5rem]">
-                  <img
+                  <Image
                     src={branding.heroImageUrl || "/images/hero-nails.jpg"}
                     alt={`Trabajo de manicure sobre uña natural en ${bundle.business.name}`}
-                    fetchPriority="high"
+                    priority
                     width={900}
                     height={1200}
                     className="h-full w-full object-cover"
@@ -153,10 +154,9 @@ export default async function HomePage() {
                 className="group flex flex-col overflow-hidden rounded-3xl border border-[#f1dfe8] bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="aspect-square overflow-hidden bg-[#fdf3f7]">
-                  <img
+                  <Image
                     src={srv.image_url || "/images/hero-nails.jpg"}
                     alt={srv.name}
-                    loading="lazy"
                     width={600}
                     height={600}
                     className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
@@ -240,20 +240,18 @@ export default async function HomePage() {
 
             <div className="grid grid-cols-2 gap-3 md:col-span-6">
               <div className="aspect-[4/5] overflow-hidden rounded-3xl border border-[#f1dfe8]">
-                <img
+                <Image
                   src="/images/service-permanente.png"
                   alt="Esmaltado permanente en uñas naturales cortas"
-                  loading="lazy"
                   width={600}
                   height={750}
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="mt-6 aspect-[4/5] overflow-hidden rounded-3xl border border-[#f1dfe8]">
-                <img
+                <Image
                   src="/images/service-rusa.png"
                   alt="Manicure rusa con diseño delicado en uña natural"
-                  loading="lazy"
                   width={600}
                   height={750}
                   className="h-full w-full object-cover"

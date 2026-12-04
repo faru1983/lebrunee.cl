@@ -68,6 +68,10 @@ function linkifyEscapedText(escapedText: string, primaryColor: string) {
   );
 }
 
+function sanitizeHexColor(color: string): string {
+  return /^#[0-9a-fA-F]{3,8}$/.test(color.trim()) ? color.trim() : "#C81E6A";
+}
+
 function buildBrandedHtml(params: {
   businessName: string;
   primaryColor: string;
@@ -76,9 +80,10 @@ function buildBrandedHtml(params: {
   footerNote: string;
   ctaButton?: { label: string; url: string };
 }) {
+  const safeColor = sanitizeHexColor(params.primaryColor);
   const safeBody = linkifyEscapedText(
     escapeHtml(params.bodyText).replace(/\n/g, "<br/>"),
-    params.primaryColor
+    safeColor
   );
 
   const validCtaUrl =
@@ -89,7 +94,7 @@ function buildBrandedHtml(params: {
   const ctaHtml =
     validCtaUrl && params.ctaButton
       ? `<div style="margin:22px 0 6px;">
-          <a href="${escapeHtml(validCtaUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:${params.primaryColor};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:9999px;">
+          <a href="${escapeHtml(validCtaUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:${safeColor};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:9999px;">
             ${escapeHtml(params.ctaButton.label)}
           </a>
         </div>`
@@ -100,9 +105,9 @@ function buildBrandedHtml(params: {
   <body style="margin:0;padding:24px;background:#fff7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1f1720;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #f3dce7;">
       <tr>
-        <td style="background:${params.primaryColor};padding:22px 28px;color:#ffffff;">
-          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;opacity:0.9;">${params.businessName}</p>
-          <h1 style="margin:6px 0 0;font-size:22px;line-height:1.25;">${params.heading}</h1>
+        <td style="background:${safeColor};padding:22px 28px;color:#ffffff;">
+          <p style="margin:0;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;opacity:0.9;">${escapeHtml(params.businessName)}</p>
+          <h1 style="margin:6px 0 0;font-size:22px;line-height:1.25;">${escapeHtml(params.heading)}</h1>
         </td>
       </tr>
       <tr>
@@ -110,7 +115,7 @@ function buildBrandedHtml(params: {
           <p style="margin:0 0 18px;">${safeBody}</p>
           ${ctaHtml}
           <hr style="border:none;border-top:1px solid #f2e4eb;margin:22px 0;" />
-          <p style="margin:0;font-size:12px;color:#7a6674;">${params.footerNote}</p>
+          <p style="margin:0;font-size:12px;color:#7a6674;">${escapeHtml(params.footerNote)}</p>
         </td>
       </tr>
     </table>

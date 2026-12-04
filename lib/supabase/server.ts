@@ -7,6 +7,13 @@ export function hasValidServiceRoleKey(): boolean {
   return Boolean(key && !key.startsWith("PENDIENTE_") && key.length > 30);
 }
 
+export async function hasSupabaseAuthCookie(): Promise<boolean> {
+  const cookieStore = await cookies();
+  return cookieStore
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+}
+
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
 

@@ -5,11 +5,18 @@
 - **Fase:** Etapa 3 completada (Separación Ajustes/Comunicaciones, Automatización de Cumpleaños + `birth_date` en formularios, separación `firstName`/`lastName`, y sincronización de URL por pestañas en Admin).
 - **Repositorio GitHub:** `https://github.com/faru1983/lebrunee.cl`
 - **Producción:** `https://lebrunee.vercel.app`
-- **Supabase:** Proyecto `Lebrunee` (`fenbuqgveosoqcuvlrcv`, región `sa-east-1`). Migraciones aplicadas hasta `phase3_birthday_and_templates`.
+- **Supabase:** Proyecto `Lebrunee` (`fenbuqgveosoqcuvlrcv`, región `sa-east-1`). Migraciones aplicadas hasta `security_hardening_rls_and_indexes`.
 - **Integraciones:** Resend ya configurado.
 - **Pendiente de negocio:** Crear el perfil de Valentina en `/admin/settings?tab=equipo`, verificar si Resend también quedará como Custom SMTP en Supabase Auth, y conectar el dominio final `lebrunee.cl`.
 
 ## Últimos Cambios
+
+### 04-12-2026 — Optimización Vercel Hobby & Protección contra Bots/Scrapers
+- **Reducción de invocaciones en `proxy.ts`:** `matcher` acotado exclusivamente a `/admin/:path*`, `/mi-cuenta/:path*` y `/reservar/:path*` (el home `/`, `/robots.txt`, `/sitemap.xml`, `/api/*` y 404 de escáneres ya no ejecutan Proxy ni Supabase Auth). Bloqueo temprano (`403`) de bots/scrapers y UAs vacíos antes de tocar Supabase, y omisión de `supabase.auth.getUser()` cuando no existe cookie de sesión `sb-*-auth-token` (también aplicado en `/reservar` y `/mi-cuenta` vía `hasSupabaseAuthCookie` en `lib/supabase/server.ts`).
+- **Rate limiting sin costo externo (`lib/rateLimit.ts`):** Limitador en memoria por IP (`checkActionRateLimit`) en acciones públicas de `app/actions/bookingActions.ts` (`getAvailableDatesAction`, `getAvailableSlotsAction`, `createPublicBookingAction`, `upsertClientProfileAction`, `rescheduleClientAppointmentAction`, `cancelClientAppointmentAction`).
+- **Caché e ISR optimizados:** `React.cache()` + `unstable_cache` de `1h` (`3600s`) para `getActiveBusinessBundle`, `getPublicCatalog` y `getScheduleConfig` en `lib/services/businessService.ts` (con `revalidateTag("schedule", "max")` y `revalidateTag("catalog", "max")` en mutaciones de `adminActions.ts` y `agendaActions.ts`), `revalidate = 3600` en `app/page.tsx` y `revalidate = 300` en `app/api/health/route.ts`.
+- **Control de crawlers, headers e imágenes:** `app/robots.ts` bloquea explícitamente 20+ bots de IA/SEO scrapers; `vercel.json` agrega `Cache-Control` de 30 días para `/images/:path*`; `next.config.ts` habilita `images: { unoptimized: true }` y `poweredByHeader: false`; migrados los 6 `<img>` a `next/image` (`0` warnings en ESLint y `0` consumo de Image Optimization en Vercel).
+- **Auditoría de seguridad (App + DB):** Migración `security_hardening_rls_and_indexes` en Supabase (`REVOKE EXECUTE` a `anon`/`PUBLIC` en `is_business_admin` e `is_business_owner`, optimización `(select auth.uid())` en 4 políticas RLS e índices FK faltantes); escape HTML y sanitización de color hex en `lib/services/emailService.ts`; `timingSafeEqual` + rate limit en `setupInitialOwnerAction`; validación Zod estricta en `getAvailableDatesAction`, `getAvailableSlotsAction` y `cancelClientAppointmentAction`.
 
 ### 25-11-2026 — Agenda Pro en Admin (Día/Semana/Mes/Lista, Drag & Drop y Control de Emergencias)
 - **Centro de mando `/admin/agenda` (`AdminAgendaClient.tsx` + `components/admin/agenda/*`):** Rediseño completo inspirado en Mangomint/Fresha con 4 vistas interactivas sincronizadas por URL (`?view=day|week|month|list&date=YYYY-MM-DD&status=...`), carga dinámica de ventanas de fechas (`fetchAgendaWindowAction`), KPIs en vivo del período, búsqueda instantánea, filtro por profesional y sombreado visual de horarios laborales, bloqueos y turnos especiales.
@@ -30,7 +37,3 @@
 - **Magic Link + código OTP de respaldo:** `/mi-cuenta` (`ClientPortal.tsx`) ahora envía enlace de acceso directo vía `emailRedirectTo` hacia `/auth/callback?next=/mi-cuenta` y mantiene el campo de código de 6 dígitos en la misma pantalla. `/auth/callback` (`app/auth/callback/route.ts`) vincula `auth_user_id` automáticamente y redirige a `/mi-cuenta?error=expired` si el enlace expira.
 - **Tarjeta completa "Mi Ficha":** Agregados `UpsertClientProfileSchema` (`lib/types.ts`), `upsertVerifiedClientProfile` (`lib/services/bookingService.ts`) y `upsertClientProfileAction` (`app/actions/bookingActions.ts`). Cualquier clienta (incluso con 0 citas) puede registrar/editar nombre, apellidos, WhatsApp, Instagram y cumpleaños en `/mi-cuenta` y luego reservar en `/reservar` con todo precargado.
 - **Invitación rápida para WhatsApp:** Agregados botones *"Copiar invitación WhatsApp"* y *"Solo enlace"* en `/admin/clients` (`AdminClientsClient.tsx`).
-
-### 22-11-2026 — Orden y normalización del formulario Paso 3 en `/reservar`
-- **Alineación y orden:** En `BookingWizard.tsx`, `WhatsApp` e `Instagram` comparten fila y `Fecha de cumpleaños (opcional)` ubica su texto de ayuda debajo del `<input>`, eliminando la desalineación vertical.
-- **Normalización y máscaras:** Agregado `normalizeInstagramHandle` en `lib/utils.ts` (usado en `BookingWizard.tsx`, `bookingService.ts` y `crmFinanceActions.ts`). `Nombre`/`Apellidos` se normalizan con primera mayúscula (`normalizePersonName`), `Correo` e `Instagram` en minúsculas. `WhatsApp` e `Instagram` inician limpios, agregan `+56 ` / `@` al enfocar y vuelven a vacío en `onBlur` si no se completan; en DB se guardan en E.164 limpio (`+569...`) y handle sin `@`.

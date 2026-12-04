@@ -735,6 +735,7 @@ export async function quickCreateAgendaBlockAction(rawInput: unknown) {
 
     if (error || !created) throw new Error(error?.message || "No se pudo crear el bloqueo.");
 
+    revalidateTag("schedule", "max");
     revalidatePath("/reservar");
     revalidatePath("/admin/agenda");
     revalidatePath("/admin/schedule");
@@ -759,6 +760,7 @@ export async function quickDeleteAgendaBlockAction(exceptionId: string) {
 
     if (error) throw new Error(error.message);
 
+    revalidateTag("schedule", "max");
     revalidatePath("/reservar");
     revalidatePath("/admin/agenda");
     revalidatePath("/admin/schedule");
@@ -972,6 +974,7 @@ export async function emergencyCloseDayAction(rawInput: unknown) {
         .in("id", d.cancelAppointmentIds);
     }
 
+    revalidateTag("schedule", "max");
     revalidatePath("/reservar");
     revalidatePath("/admin");
     revalidatePath("/admin/agenda");

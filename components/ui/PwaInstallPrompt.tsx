@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { Download, Share, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -70,7 +71,7 @@ export function PwaInstallPrompt({ businessName }: { businessName: string }) {
       aria-label="Instalar aplicación"
       className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[#f1dfe8] bg-white/95 p-3.5 shadow-xl backdrop-blur-md md:hidden"
     >
-      <img
+      <Image
         src="/images/icon-192.png"
         alt=""
         width={42}

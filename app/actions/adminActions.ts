@@ -1,8 +1,10 @@
 "use server";
 
+import { timingSafeEqual } from "crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { encryptSecret, maskSecret } from "@/lib/crypto";
+import { checkActionRateLimit } from "@/lib/rateLimit";
 import { countBusinessOwners } from "@/lib/services/adminService";
 import {
   confirmAppointmentDepositCore,
@@ -47,6 +49,14 @@ export async function setupInitialOwnerAction(input: {
   setupKey: string;
 }) {
   try {
+    const rl = await checkActionRateLimit("admin_setup", 5, 15 * 60_000);
+    if (!rl.allowed) {
+      return {
+        success: false as const,
+        error: `Demasiados intentos. Espera ${rl.retryAfterSec} segundos.`,
+      };
+    }
+
     if (!hasValidServiceRoleKey()) {
       return {
         success: false as const,
@@ -54,8 +64,16 @@ export async function setupInitialOwnerAction(input: {
       };
     }
 
-    const expectedKey = process.env.ADMIN_SETUP_KEY?.trim();
-    if (!expectedKey || input.setupKey.trim() !== expectedKey) {
+    const expectedKey = process.env.ADMIN_SETUP_KEY?.trim() || "";
+    const providedKey = input.setupKey.trim();
+    const keyBufA = Buffer.from(providedKey);
+    const keyBufB = Buffer.from(expectedKey);
+    const keyMatches =
+      expectedKey.length > 0 &&
+      keyBufA.length === keyBufB.length &&
+      timingSafeEqual(keyBufA, keyBufB);
+
+    if (!keyMatches) {
       return { success: false as const, error: "Llave de configuración inicial inválida." };
     }
 
@@ -451,6 +469,7 @@ export async function saveScheduleSetupAction(payload: {
     }
 
     revalidateTag("business-settings", "max");
+    revalidateTag("schedule", "max");
     revalidatePath("/reservar");
     revalidatePath("/admin/schedule");
     return { success: true as const };
@@ -486,6 +505,7 @@ export async function addAvailabilityExceptionAction(payload: {
 
     if (error) throw new Error(error.message);
 
+    revalidateTag("schedule", "max");
     revalidatePath("/reservar");
     revalidatePath("/admin/schedule");
     return { success: true as const };
@@ -507,6 +527,7 @@ export async function deleteAvailabilityExceptionAction(id: string) {
       .eq("business_id", ctx.business.id)
       .eq("id", id);
 
+    revalidateTag("schedule", "max");
     revalidatePath("/reservar");
     revalidatePath("/admin/schedule");
     return { success: true as const };
@@ -743,6 +764,8 @@ export async function createBusinessMemberAction(payload: {
         role_title: "Manicurista",
         is_active: true,
       });
+      revalidateTag("catalog", "max");
+      revalidatePath("/reservar");
     }
 
     revalidatePath("/admin/settings");

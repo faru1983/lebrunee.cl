@@ -6,7 +6,11 @@ import {
   getPublicCatalog,
 } from "@/lib/services/businessService";
 import { getVerifiedClientProfile } from "@/lib/services/bookingService";
-import { createSupabaseServerClient, hasValidServiceRoleKey } from "@/lib/supabase/server";
+import {
+  createSupabaseServerClient,
+  hasSupabaseAuthCookie,
+  hasValidServiceRoleKey,
+} from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +20,18 @@ export default async function ReservarPage({
   searchParams: Promise<{ service?: string }>;
 }) {
   const params = await searchParams;
-  const bundle = await getActiveBusinessBundle();
+  const [bundle, hasAuthCookie] = await Promise.all([
+    getActiveBusinessBundle(),
+    hasSupabaseAuthCookie(),
+  ]);
   const catalog = await getPublicCatalog(bundle.business.id);
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+
+  let user: { id: string; email?: string } | null = null;
+  if (hasAuthCookie) {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  }
 
   const initialClientProfile =
     user?.email && hasValidServiceRoleKey()

@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { checkActionRateLimit } from "@/lib/rateLimit";
 import { createSupabaseAdminClient, createSupabaseServerClient, hasValidServiceRoleKey } from "@/lib/supabase/server";
 import {
   getAvailableDatesSummary,
@@ -21,17 +23,41 @@ import {
 } from "@/lib/types";
 import { formatDateLongEs, hoursUntilAppointment, normalizeEmail } from "@/lib/utils";
 
+const AvailableDatesInputSchema = z.object({
+  staffId: z.string().uuid(),
+  durationMinutes: z.number().int().min(5).max(600),
+  bufferMinutes: z.number().int().min(0).max(180).optional(),
+});
+
+const AvailableSlotsInputSchema = z.object({
+  staffId: z.string().uuid(),
+  dateStr: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  durationMinutes: z.number().int().min(5).max(600),
+  bufferMinutes: z.number().int().min(0).max(180).optional(),
+  excludeAppointmentId: z.string().uuid().optional(),
+});
+
 export async function getAvailableDatesAction(params: {
   staffId: string;
   durationMinutes: number;
   bufferMinutes?: number;
 }) {
+  const rl = await checkActionRateLimit("avail_dates", 30, 60_000);
+  if (!rl.allowed) {
+    throw new Error(
+      `Demasiadas consultas seguidas. Espera ${rl.retryAfterSec} segundos e intenta nuevamente.`
+    );
+  }
+  const parsed = AvailableDatesInputSchema.safeParse(params);
+  if (!parsed.success) {
+    throw new Error("Parámetros de disponibilidad inválidos.");
+  }
   const bundle = await getActiveBusinessBundle();
   return getAvailableDatesSummary({
     businessId: bundle.business.id,
-    staffId: params.staffId,
-    durationMinutes: params.durationMinutes,
-    bufferMinutes: params.bufferMinutes,
+    staffId: parsed.data.staffId,
+    durationMinutes: parsed.data.durationMinutes,
+    bufferMinutes: parsed.data.bufferMinutes,
     daysToCheck: 40,
   });
 }
@@ -43,19 +69,36 @@ export async function getAvailableSlotsAction(params: {
   bufferMinutes?: number;
   excludeAppointmentId?: string;
 }) {
+  const rl = await checkActionRateLimit("avail_slots", 40, 60_000);
+  if (!rl.allowed) {
+    throw new Error(
+      `Demasiadas consultas seguidas. Espera ${rl.retryAfterSec} segundos e intenta nuevamente.`
+    );
+  }
+  const parsed = AvailableSlotsInputSchema.safeParse(params);
+  if (!parsed.success) {
+    throw new Error("Parámetros de horario inválidos.");
+  }
   const bundle = await getActiveBusinessBundle();
   return getAvailableSlotsForDate({
     businessId: bundle.business.id,
-    staffId: params.staffId,
-    dateStr: params.dateStr,
-    durationMinutes: params.durationMinutes,
-    bufferMinutes: params.bufferMinutes,
-    excludeAppointmentId: params.excludeAppointmentId,
+    staffId: parsed.data.staffId,
+    dateStr: parsed.data.dateStr,
+    durationMinutes: parsed.data.durationMinutes,
+    bufferMinutes: parsed.data.bufferMinutes,
+    excludeAppointmentId: parsed.data.excludeAppointmentId,
   });
 }
 
 export async function createPublicBookingAction(rawInput: unknown) {
   try {
+    const rl = await checkActionRateLimit("create_booking", 8, 10 * 60_000);
+    if (!rl.allowed) {
+      return {
+        success: false as const,
+        error: `Demasiados intentos en poco tiempo. Espera ${rl.retryAfterSec} segundos.`,
+      };
+    }
     if (!hasValidServiceRoleKey()) {
       return {
         success: false as const,
@@ -165,6 +208,13 @@ export async function linkClientSessionAction() {
 
 export async function upsertClientProfileAction(rawInput: unknown) {
   try {
+    const rl = await checkActionRateLimit("upsert_profile", 15, 5 * 60_000);
+    if (!rl.allowed) {
+      return {
+        success: false as const,
+        error: `Demasiados intentos en poco tiempo. Espera ${rl.retryAfterSec} segundos.`,
+      };
+    }
     if (!hasValidServiceRoleKey()) {
       return {
         success: false as const,
@@ -240,6 +290,13 @@ export async function updateClientBirthDateAction(birthDate: string) {
 
 export async function rescheduleClientAppointmentAction(rawInput: unknown) {
   try {
+    const rl = await checkActionRateLimit("reschedule_appt", 15, 5 * 60_000);
+    if (!rl.allowed) {
+      return {
+        success: false as const,
+        error: `Demasiados intentos en poco tiempo. Espera ${rl.retryAfterSec} segundos.`,
+      };
+    }
     const parsed = RescheduleAppointmentSchema.safeParse(rawInput);
     if (!parsed.success) {
       return { success: false as const, error: "Datos inválidos para reprogramar." };
@@ -277,6 +334,17 @@ export async function rescheduleClientAppointmentAction(rawInput: unknown) {
 
 export async function cancelClientAppointmentAction(appointmentId: string, reason?: string) {
   try {
+    const rl = await checkActionRateLimit("cancel_appt", 15, 5 * 60_000);
+    if (!rl.allowed) {
+      return {
+        success: false as const,
+        error: `Demasiados intentos en poco tiempo. Espera ${rl.retryAfterSec} segundos.`,
+      };
+    }
+    const idParsed = z.string().uuid().safeParse(appointmentId);
+    if (!idParsed.success) {
+      return { success: false as const, error: "Identificador de cita inválido." };
+    }
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
